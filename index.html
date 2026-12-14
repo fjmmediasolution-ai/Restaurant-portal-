@@ -1,0 +1,754 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Korvexa - Online Food & Deals Portal</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+
+  <!-- Firebase SDK Libraries -->
+  <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-database-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-auth-compat.js"></script>
+
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Plus Jakarta Sans', sans-serif; }
+    body { background-color: #f8fafc; color: #1e293b; overflow-x: hidden; }
+    
+    /* MODERN NAVBAR */
+    .portal-nav {
+      background: rgba(255, 255, 255, 0.95); backdrop-filter: blur(10px);
+      padding: 14px 32px; display: flex; justify-content: space-between; align-items: center;
+      box-shadow: 0 4px 20px rgba(0,0,0,0.03); position: sticky; top: 0; z-index: 50;
+      border-bottom: 1px solid #f1f5f9;
+    }
+
+    /* HERO SECTION WITH PATTERN */
+    .portal-hero {
+      background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
+      color: white; padding: 50px 20px; text-align: center; position: relative;
+      overflow: hidden;
+    }
+    .portal-hero::before {
+      content: ''; position: absolute; top: 0; left: 0; right: 0; bottom: 0;
+      background: radial-gradient(circle, rgba(255,106,0,0.15) 0%, transparent 70%);
+      pointer-events: none;
+    }
+    .portal-hero h1 { font-size: 30px; font-weight: 800; margin-bottom: 8px; letter-spacing: -0.5px; }
+    .portal-hero p { font-size: 14px; color: #94a3b8; max-width: 500px; margin: 0 auto; }
+    
+    /* SEARCH INPUT */
+    .portal-search-box {
+      max-width: 540px; margin: 24px auto 0 auto; background: white;
+      border-radius: 30px; padding: 6px 6px 6px 18px; display: flex; align-items: center;
+      box-shadow: 0 10px 25px rgba(0,0,0,0.15); border: 2px solid transparent; transition: all 0.3s ease;
+    }
+    .portal-search-box:focus-within { border-color: #ff6a00; }
+    .portal-search-box input {
+      flex: 1; border: none; outline: none; font-size: 13.5px; color: #1e293b; background: transparent;
+    }
+    .portal-search-box button {
+      background: #ff6a00; color: white; border: none; padding: 10px 20px;
+      border-radius: 24px; font-weight: 700; font-size: 12.5px; cursor: pointer;
+      transition: background 0.2s;
+    }
+    .portal-search-box button:hover { background: #e65f00; }
+
+    /* CATEGORY PILL TABS */
+    .category-container {
+      max-width: 1200px; margin: 25px auto 10px auto; padding: 0 20px;
+      display: flex; gap: 10px; overflow-x: auto; scrollbar-width: none;
+    }
+    .category-container::-webkit-scrollbar { display: none; }
+    .cat-pill {
+      background: #ffffff; border: 1px solid #e2e8f0; padding: 8px 18px; border-radius: 20px;
+      font-size: 12.5px; font-weight: 600; color: #64748b; cursor: pointer; white-space: nowrap;
+      display: inline-flex; align-items: center; gap: 6px; transition: all 0.2s ease;
+      box-shadow: 0 2px 5px rgba(0,0,0,0.02);
+    }
+    .cat-pill:hover, .cat-pill.active {
+      background: #ff6a00; color: white; border-color: #ff6a00; box-shadow: 0 4px 12px rgba(255,106,0,0.3);
+    }
+
+    /* CONTAINERS & GRIDS */
+    .portal-deals-container, .portal-menu-container { max-width: 1200px; margin: 20px auto; padding: 0 20px; }
+    .section-title { font-size: 18px; font-weight: 800; color: #0f172a; margin-bottom: 16px; display: flex; align-items: center; gap: 8px; }
+    
+    .portal-deals-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 20px; }
+    .portal-deal-card {
+      background: #ffffff; border-radius: 16px; overflow: hidden;
+      box-shadow: 0 4px 20px rgba(0,0,0,0.04); border: 1px solid #f1f5f9;
+      display: flex; flex-direction: column; position: relative; transition: transform 0.2s, box-shadow 0.2s;
+    }
+    .portal-deal-card:hover { transform: translateY(-4px); box-shadow: 0 12px 30px rgba(0,0,0,0.08); }
+    .portal-deal-img-wrap { position: relative; height: 170px; overflow: hidden; }
+    .portal-deal-img { height: 100%; width: 100%; object-fit: cover; transition: transform 0.4s; }
+    .portal-deal-card:hover .portal-deal-img { transform: scale(1.05); }
+    
+    .portal-deal-badge {
+      position: absolute; top: 12px; right: 12px;
+      background: linear-gradient(135deg, #ff6a00, #ff8c38); color: white; 
+      font-size: 10.5px; font-weight: 800; padding: 4px 10px; border-radius: 20px;
+      box-shadow: 0 4px 10px rgba(255,106,0,0.3);
+    }
+
+    /* MENU GRID STYLING */
+    .portal-menu-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 16px; }
+    .menu-item-card {
+      background: white; padding: 16px; border-radius: 16px; text-align: center;
+      box-shadow: 0 4px 15px rgba(0,0,0,0.03); border: 1px solid #f1f5f9; position: relative;
+      transition: all 0.2s ease; display: flex; flex-direction: column; justify-content: space-between;
+    }
+    .menu-item-card:hover { transform: translateY(-3px); box-shadow: 0 8px 25px rgba(0,0,0,0.06); }
+
+    .btn-action {
+      padding: 8px 16px; border-radius: 8px; font-size: 12px; font-weight: 700; border: none; cursor: pointer;
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px; text-decoration: none;
+      transition: all 0.2s;
+    }
+    .btn-orange { background-color: #ff6a00; color: #ffffff; box-shadow: 0 4px 12px rgba(255,106,0,0.25); }
+    .btn-orange:hover { background-color: #e65f00; }
+    .btn-dark { background-color: #0f172a; color: #ffffff; }
+    .btn-dark:hover { background-color: #1e293b; }
+
+    /* FLOATING STICKY CART BAR (Appears when items in cart) */
+    .sticky-cart-bar {
+      position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%) translateY(100px);
+      background: #0f172a; color: white; padding: 12px 24px; border-radius: 40px;
+      display: flex; align-items: center; justify-content: space-between; width: 90%; max-width: 500px;
+      box-shadow: 0 10px 30px rgba(15,23,42,0.4); z-index: 9998; transition: transform 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+      border: 1px solid rgba(255,255,255,0.1);
+    }
+    .sticky-cart-bar.active { transform: translateX(-50%) translateY(0); }
+
+    /* FLOATING CHAT (FIXED ON RIGHT SIDE) */
+    .portal-chat-float {
+      position: fixed !important; bottom: 25px !important; right: 25px !important; 
+      width: 56px !important; height: 56px !important; background: #ff6a00 !important; 
+      color: white !important; border-radius: 50% !important; display: flex !important; 
+      align-items: center !important; justify-content: center !important; font-size: 22px !important;
+      box-shadow: 0 8px 24px rgba(255, 106, 0, 0.45) !important; cursor: pointer !important; 
+      z-index: 99999 !important; transition: transform 0.2s;
+    }
+    .portal-chat-float:hover { transform: scale(1.08); }
+
+    /* CHAT BOX WINDOW */
+    .chat-box-window {
+      position: fixed !important; bottom: 95px !important; right: 25px !important; 
+      width: 340px !important; height: 440px !important; background: white !important; 
+      border-radius: 16px !important; box-shadow: 0 20px 40px rgba(0,0,0,0.18) !important;
+      border: 1px solid #e2e8f0 !important; display: none !important; flex-direction: column !important; 
+      z-index: 99999 !important; overflow: hidden !important;
+    }
+    .chat-box-window.active { display: flex !important; }
+    
+    .chat-header {
+      background: #0f172a; color: white; padding: 14px 16px;
+      display: flex; justify-content: space-between; align-items: center; font-size: 13px; font-weight: 700;
+    }
+    .chat-messages {
+      flex: 1; padding: 14px; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; background: #f8fafc;
+    }
+    .chat-bubble { max-width: 80%; padding: 9px 13px; border-radius: 12px; font-size: 12px; line-height: 1.4; }
+    .chat-bubble.customer { background: #ff6a00; color: white; align-self: flex-end; border-bottom-right-radius: 2px; }
+    .chat-bubble.erp { background: #ffffff; color: #1e293b; align-self: flex-start; box-shadow: 0 2px 6px rgba(0,0,0,0.04); border-bottom-left-radius: 2px; }
+    .chat-input-bar { display: flex; padding: 10px; background: white; border-top: 1px solid #e2e8f0; }
+    .chat-input-bar input { flex: 1; border: 1px solid #cbd5e1; border-radius: 24px; padding: 8px 14px; font-size: 12px; outline: none; }
+    .chat-input-bar button { background: #ff6a00; color: white; border: none; width: 36px; height: 36px; border-radius: 50%; margin-left: 6px; cursor: pointer; display: flex; align-items: center; justify-content: center; }
+
+    /* MODAL OVERLAYS */
+    .modal-overlay {
+      position: fixed; top: 0; left: 0; width: 100vw; height: 100vh;
+      background: rgba(15, 23, 42, 0.65); backdrop-filter: blur(4px);
+      z-index: 99999; display: none; align-items: center; justify-content: center; padding: 16px;
+    }
+    .modal-overlay.active { display: flex; }
+    .modal-box { background: #ffffff; width: 100%; max-width: 450px; border-radius: 20px; padding: 24px; box-shadow: 0 25px 50px rgba(0,0,0,0.25); animation: scaleUp 0.3s ease; }
+    
+    @keyframes scaleUp {
+      from { transform: scale(0.9); opacity: 0; }
+      to { transform: scale(1); opacity: 1; }
+    }
+
+    .portal-alert-badge {
+      position: absolute; top: -5px; right: -5px; background: #ef4444; color: white;
+      font-size: 9px; padding: 2px 6px; border-radius: 50%; font-weight: bold;
+    }
+
+    /* AUTH OVERLAY */
+    #portalAuthOverlay {
+      position: fixed; top: 0; left: 0; width: 100vw; height: 100vh;
+      background: linear-gradient(135deg, rgba(15, 23, 42, 0.92), rgba(30, 41, 59, 0.96)), 
+                  url('https://images.unsplash.com/photo-1517248135467-4c7edcad34c4?w=1920&auto=format&fit=crop&q=80') center/cover fixed;
+      z-index: 999999; display: flex; align-items: center; justify-content: center; padding: 16px;
+    }
+    #portalAuthOverlay.hidden { display: none !important; }
+    
+    .portal-auth-card {
+      width: 100%; max-width: 420px; background: #ffffff; border-radius: 20px; padding: 32px 28px;
+      box-shadow: 0 25px 50px rgba(0, 0, 0, 0.4); border: 1px solid rgba(255, 255, 255, 0.2);
+    }
+    .portal-form-group { display: flex; flex-direction: column; gap: 5px; margin-bottom: 14px; }
+    .portal-form-group label { font-size: 11.5px; font-weight: 700; color: #475569; }
+    .portal-form-group input {
+      width: 100%; background: #f8fafc; border: 1px solid #cbd5e1;
+      padding: 10px 14px; border-radius: 10px; font-size: 12.5px; outline: none; color: #1e293b;
+    }
+    .portal-form-group input:focus { border-color: #ff6a00; background: #fff; box-shadow: 0 0 0 3px rgba(255,106,0,0.1); }
+    
+    .portal-auth-btn {
+      background: #ff6a00; color: #ffffff; border: none; width: 100%;
+      padding: 12px; border-radius: 10px; font-size: 13px; font-weight: 700;
+      cursor: pointer; margin-top: 8px; box-shadow: 0 6px 16px rgba(255, 106, 0, 0.35);
+    }
+    .portal-auth-btn:hover { background: #e65f00; }
+  </style>
+</head>
+<body>
+
+  <!-- AUTHENTICATION MODAL -->
+  <div id="portalAuthOverlay">
+    <div class="portal-auth-card">
+      <div style="text-align: center; margin-bottom: 24px;">
+        <div style="background: linear-gradient(135deg, #ff6a00, #ff8c38); color: white; font-weight: 800; font-size: 24px; width: 48px; height: 48px; border-radius: 12px; display: inline-flex; align-items: center; justify-content: center; margin-bottom: 10px; box-shadow: 0 8px 20px rgba(255,106,0,0.3);">K</div>
+        <h2 id="pAuthTitle" style="font-size: 22px; font-weight: 800; color: #0f172a;">Welcome to Korvexa</h2>
+        <p id="pAuthSubtitle" style="font-size: 12px; color: #64748b; margin-top: 4px;">Login or register to explore menu & place orders</p>
+      </div>
+
+      <!-- Login Form -->
+      <form id="pLoginForm" onsubmit="handlePortalLoginSubmit(event)">
+        <div class="portal-form-group">
+          <label>Mobile Number or Email</label>
+          <input type="text" id="pLoginId" required placeholder="e.g. 03001234567">
+        </div>
+        <div class="portal-form-group">
+          <label>Password</label>
+          <input type="password" id="pLoginPass" required placeholder="••••••••">
+        </div>
+        <div style="display: flex; justify-content: space-between; font-size: 11.5px; margin-bottom: 14px;">
+          <label style="cursor: pointer; color: #475569;"><input type="checkbox" checked style="accent-color: #ff6a00;"> Remember me</label>
+          <a onclick="switchPortalAuthView('forgot')" style="color: #ff6a00; font-weight: 700; cursor: pointer;">Forgot Password?</a>
+        </div>
+        <button type="submit" class="portal-auth-btn">Login to Portal</button>
+        <div style="text-align: center; font-size: 12px; color: #64748b; margin-top: 16px;">
+          Don't have an account? <a onclick="switchPortalAuthView('register')" style="color: #ff6a00; font-weight: 700; cursor: pointer;">Register Now</a>
+        </div>
+      </form>
+
+      <!-- Register Form -->
+      <form id="pRegForm" style="display: none;" onsubmit="handlePortalRegSubmit(event)">
+        <div class="portal-form-group">
+          <label>Full Name</label>
+          <input type="text" id="pRegName" required placeholder="e.g. Ali Khan">
+        </div>
+        <div class="portal-form-group">
+          <label>Mobile Number</label>
+          <input type="text" id="pRegMobile" required placeholder="e.g. 03001234567">
+        </div>
+        <div class="portal-form-group">
+          <label>Delivery Address</label>
+          <input type="text" id="pRegAddress" required placeholder="House #12, Street 3, City">
+        </div>
+        <div class="portal-form-group">
+          <label>Password (Min 5 chars)</label>
+          <input type="password" id="pRegPass" required placeholder="Create password">
+        </div>
+        <button type="submit" class="portal-auth-btn">Create Account & Login</button>
+        <div style="text-align: center; font-size: 12px; color: #64748b; margin-top: 16px;">
+          Already registered? <a onclick="switchPortalAuthView('login')" style="color: #ff6a00; font-weight: 700; cursor: pointer;">Login here</a>
+        </div>
+      </form>
+
+      <!-- Forgot Password Form -->
+      <form id="pForgotForm" style="display: none;" onsubmit="handlePortalForgotSubmit(event)">
+        <div class="portal-form-group">
+          <label>Registered Mobile / Email</label>
+          <input type="text" id="pForgotInput" required placeholder="03001234567">
+        </div>
+        <button type="submit" class="portal-auth-btn">Recover Password</button>
+        <div style="text-align: center; font-size: 12px; color: #64748b; margin-top: 16px;">
+          <a onclick="switchPortalAuthView('login')" style="color: #ff6a00; font-weight: 700; cursor: pointer;">Back to Login</a>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- NAVBAR -->
+  <nav class="portal-nav">
+    <div style="display: flex; align-items: center; gap: 10px;">
+      <div style="background: #ff6a00; color: white; font-weight: 800; font-size: 18px; width: 38px; height: 38px; border-radius: 10px; display: flex; align-items: center; justify-content: center; box-shadow: 0 4px 10px rgba(255,106,0,0.3);">K</div>
+      <div>
+        <strong style="font-size: 16px; color: #0f172a; letter-spacing: -0.3px;">Korvexa Online</strong>
+        <div style="font-size: 10px; color: #ea580c; font-weight: 700;">Hot & Fresh Deliveries</div>
+      </div>
+    </div>
+    <div style="display: flex; align-items: center; gap: 12px;">
+      <div id="portalUserBadge" style="font-size: 12.5px; font-weight: 700; color: #0f172a; background: #f1f5f9; padding: 6px 12px; border-radius: 20px; display: none;"></div>
+      <button class="btn-action btn-dark" onclick="portalLogout()"><i class="fa-solid fa-right-from-bracket"></i> Logout</button>
+    </div>
+  </nav>
+
+  <!-- HERO SECTION WITH LIVE SEARCH -->
+  <section class="portal-hero">
+    <h1>Delicious Food, Delivered Fast</h1>
+    <p>Explore exclusive combo deals, handis, fast food and chef specials straight to your door.</p>
+    
+    <div class="portal-search-box">
+      <i class="fa-solid fa-magnifying-glass" style="color: #94a3b8; margin-right: 8px;"></i>
+      <input type="text" id="portalSearchInput" placeholder="Search burgers, pizzas, deals..." oninput="filterPortalMenu()">
+      <button onclick="filterPortalMenu()">Search</button>
+    </div>
+  </section>
+
+  <!-- CATEGORY PILL TABS -->
+  <div class="category-container">
+    <button class="cat-pill active" onclick="filterByCategory('All', this)"><i class="fa-solid fa-fire"></i> All Items</button>
+    <button class="cat-pill" onclick="filterByCategory('Fast Food', this)"><i class="fa-solid fa-burger"></i> Fast Food</button>
+    <button class="cat-pill" onclick="filterByCategory('Desi', this)"><i class="fa-solid fa-bowl-food"></i> Desi & Handi</button>
+    <button class="cat-pill" onclick="filterByCategory('Beverages', this)"><i class="fa-solid fa-cup-togo"></i> Beverages</button>
+  </div>
+
+  <!-- LIVE DEALS SHOWCASE -->
+  <div class="portal-deals-container">
+    <div class="section-title"><i class="fa-solid fa-bolt" style="color: #ea580c;"></i> Active Combo Deals</div>
+    <div class="portal-deals-grid" id="portalDealsGrid">
+      <p style="color: #64748b; font-size: 13px;">Deals load ho rahi hain...</p>
+    </div>
+  </div>
+
+  <!-- REGULAR MENU SHOWCASE -->
+  <div class="portal-menu-container" style="padding-bottom: 80px;">
+    <div class="section-title"><i class="fa-solid fa-utensils" style="color: #ff6a00;"></i> Popular Menu Items</div>
+    <div class="portal-menu-grid" id="portalMenuGrid">
+      <p style="color: #64748b; font-size: 13px;">Menu items load ho rahe hain...</p>
+    </div>
+  </div>
+
+  <!-- STICKY BOTTOM CART BAR -->
+  <div class="sticky-cart-bar" id="stickyCartBar">
+    <div style="display: flex; align-items: center; gap: 12px;">
+      <div style="background: #ff6a00; width: 36px; height: 36px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: 800;">
+        <span id="portalCartCount">0</span>
+      </div>
+      <div>
+        <div style="font-size: 12px; font-weight: 600; color: #94a3b8;">Your Cart Total</div>
+        <div style="font-size: 15px; font-weight: 800; color: #fff;" id="stickyCartTotal">Rs. 0</div>
+      </div>
+    </div>
+    <button class="btn-action btn-orange" onclick="openPortalCartModal()" style="padding: 10px 20px; border-radius: 24px;">View Cart & Checkout <i class="fa-solid fa-arrow-right"></i></button>
+  </div>
+
+  <!-- FLOATING CHAT -->
+  <div class="portal-chat-float" onclick="togglePortalChat()">
+    <i class="fa-solid fa-comment-dots"></i>
+    <span id="portalChatUnreadBadge" class="portal-alert-badge" style="display: none;">0</span>
+  </div>
+
+  <div class="chat-box-window" id="portalChatWindow">
+    <div class="chat-header">
+      <span><i class="fa-solid fa-headset" style="color: #ff6a00;"></i> Korvexa Live Support</span>
+      <i class="fa-solid fa-xmark" style="cursor: pointer; font-size: 16px;" onclick="togglePortalChat()"></i>
+    </div>
+    <div class="chat-messages" id="portalChatMessages">
+      <div class="chat-bubble erp">Hello! Welcome to Korvexa. How can we help you with your order today?</div>
+    </div>
+    <form class="chat-input-bar" onsubmit="sendCustomerMessage(event)">
+      <input type="text" id="portalChatInput" placeholder="Type your message..." required>
+      <button type="submit"><i class="fa-solid fa-paper-plane"></i></button>
+    </form>
+  </div>
+
+  <!-- CART MODAL -->
+  <div id="portalCartModal" class="modal-overlay">
+    <div class="modal-box">
+      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px;">
+        <h3 style="font-size: 17px; font-weight: 800; color: #0f172a;"><i class="fa-solid fa-bag-shopping" style="color: #ff6a00;"></i> Order Checkout</h3>
+        <i class="fa-solid fa-xmark" style="cursor: pointer; font-size: 18px; color: #64748b;" onclick="closePortalCartModal()"></i>
+      </div>
+      <div id="portalCartItemsList" style="max-height: 220px; overflow-y: auto; margin: 10px 0; display: flex; flex-direction: column; gap: 8px;"></div>
+      
+      <div style="background: #f8fafc; padding: 12px 16px; border-radius: 12px; margin: 16px 0; display: flex; justify-content: space-between; align-items: center; border: 1px solid #e2e8f0;">
+        <span style="font-size: 13px; color: #475569; font-weight: 700;">Grand Total:</span>
+        <span id="portalCartGrandTotal" style="font-size: 18px; font-weight: 800; color: #ea580c;">Rs. 0</span>
+      </div>
+
+      <button class="btn-action btn-orange" style="width: 100%; justify-content: center; padding: 12px; font-size: 13.5px; border-radius: 12px;" onclick="portalPlaceOrder()">Confirm & Place Order</button>
+      <button class="btn-action btn-dark" style="width: 100%; justify-content: center; margin-top: 8px; padding: 10px; border-radius: 12px;" onclick="closePortalCartModal()">Keep Shopping</button>
+    </div>
+  </div>
+
+  <audio id="alertBeep" src="https://assets.mixkit.co/active_storage/sfx/2869/2869-preview.mp3" preload="auto"></audio>
+
+  <script>
+    const firebaseConfig = {
+      apiKey: "AIzaSyD0xF1HdkQqCyCVmB-E2Rzur3oztIMbsHA",
+      authDomain: "restaurant-erp-e2e69.firebaseapp.com",
+      databaseURL: "https://restaurant-erp-e2e69-default-rtdb.firebaseio.com",
+      projectId: "restaurant-erp-e2e69"
+    };
+    firebase.initializeApp(firebaseConfig);
+    const db = firebase.database();
+    const chatRef = db.ref("chats");
+    const ordersRef = db.ref("orders");
+    const dealsRef = db.ref("deals");
+    const dishesRef = db.ref("dishes");
+
+    let portalCart = [];
+    let activeCustomer = null;
+    let portalDeals = [];
+    let portalDishes = [];
+    let currentCategoryFilter = 'All';
+    let searchQuery = '';
+
+    // Firebase listeners
+    dealsRef.on("value", function(snapshot) {
+      portalDeals = [];
+      const data = snapshot.val();
+      if (data) {
+        Object.keys(data).forEach(key => {
+          portalDeals.push({ firebaseKey: key, ...data[key] });
+        });
+      }
+      renderPortalDeals();
+    });
+
+    dishesRef.on("value", function(snapshot) {
+      portalDishes = [];
+      const data = snapshot.val();
+      if (data) {
+        Object.keys(data).forEach(key => {
+          portalDishes.push({ firebaseKey: key, ...data[key] });
+        });
+      }
+      renderPortalDishes();
+    });
+
+    function filterByCategory(category, btnElement) {
+      currentCategoryFilter = category;
+      document.querySelectorAll('.cat-pill').forEach(b => b.classList.remove('active'));
+      btnElement.classList.add('active');
+      renderPortalDishes();
+    }
+
+    function filterPortalMenu() {
+      searchQuery = document.getElementById('portalSearchInput').value.toLowerCase();
+      renderPortalDeals();
+      renderPortalDishes();
+    }
+
+    function renderPortalDeals() {
+      const dealsGrid = document.getElementById('portalDealsGrid');
+      if (!dealsGrid) return;
+
+      let filteredDeals = portalDeals.filter(d => {
+        return d.title.toLowerCase().includes(searchQuery) || (d.items && d.items.toLowerCase().includes(searchQuery));
+      });
+
+      if (filteredDeals.length === 0) {
+        dealsGrid.innerHTML = `<p style="color: #64748b; font-size: 13px; grid-column: 1/-1;">No matching deals found.</p>`;
+        return;
+      }
+
+      dealsGrid.innerHTML = filteredDeals.map(d => {
+        const saving = (d.regular && d.regular > d.price) ? `SAVE RS. ${d.regular - d.price}` : 'HOT DEAL';
+        const imgUrl = d.img || 'https://images.unsplash.com/photo-1594212699903-ec8a3eca50f5?w=160&auto=format&fit=crop&q=60';
+        return `
+          <div class="portal-deal-card">
+            <div class="portal-deal-img-wrap">
+              <img src="${imgUrl}" class="portal-deal-img" onerror="this.src='https://images.unsplash.com/photo-1594212699903-ec8a3eca50f5?w=160&auto=format&fit=crop&q=60'">
+              <div class="portal-deal-badge">${saving}</div>
+            </div>
+            <div style="padding: 16px; display: flex; flex-direction: column; flex: 1;">
+              <h4 style="font-size: 15px; font-weight: 700; color: #0f172a; margin-bottom: 4px;">${d.title}</h4>
+              <p style="font-size: 11.5px; color: #64748b; margin-bottom: 12px; flex: 1; line-height: 1.4;">${d.items || ''}</p>
+              <div style="display: flex; justify-content: space-between; align-items: center; border-top: 1px solid #f1f5f9; padding-top: 10px;">
+                <strong style="color: #ea580c; font-size: 16px; font-weight: 800;">Rs. ${d.price}</strong>
+                <button class="btn-action btn-orange" onclick="addToCart('${d.title.replace(/'/g, "\\'")}', ${d.price})"><i class="fa-solid fa-plus"></i> Add</button>
+              </div>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function renderPortalDishes() {
+      const menuGrid = document.getElementById('portalMenuGrid');
+      if (!menuGrid) return;
+
+      let filteredDishes = portalDishes.filter(m => {
+        const matchesSearch = m.name.toLowerCase().includes(searchQuery) || (m.category && m.category.toLowerCase().includes(searchQuery));
+        const matchesCategory = currentCategoryFilter === 'All' || (m.category && m.category.toLowerCase() === currentCategoryFilter.toLowerCase());
+        return matchesSearch && matchesCategory;
+      });
+
+      if (filteredDishes.length === 0) {
+        menuGrid.innerHTML = `<p style="color: #64748b; font-size: 13px; grid-column: 1/-1;">No menu items found.</p>`;
+        return;
+      }
+
+      menuGrid.innerHTML = filteredDishes.map(m => {
+        const imgUrl = m.img || 'https://images.unsplash.com/photo-1546069901-ba9599a7e63c?w=160&auto=format&fit=crop&q=60';
+        const isAvailable = m.inStock !== false;
+
+        return `
+          <div class="menu-item-card" style="opacity: ${isAvailable ? '1' : '0.6'};">
+            ${!isAvailable ? '<span style="position: absolute; top: 10px; left: 10px; background: #ef4444; color: white; font-size: 9px; font-weight: bold; padding: 3px 6px; border-radius: 4px; z-index:2;">SOLD OUT</span>' : ''}
+            <div>
+              <img src="${imgUrl}" onerror="this.src='https://images.unsplash.com/photo-1546069901-ba9599a7e63c?w=160&auto=format&fit=crop&q=60'" style="width: 85px; height: 85px; border-radius: 50%; object-fit: cover; margin: 0 auto 10px auto; display: block; border: 2px solid #f8fafc; box-shadow: 0 4px 10px rgba(0,0,0,0.05);">
+              <div style="font-size: 13.5px; font-weight: 700; color: #0f172a; margin-bottom: 2px;">${m.name}</div>
+              <div style="font-size: 11px; color: #64748b; margin-bottom: 8px;">${m.category || 'General'}</div>
+            </div>
+            <div>
+              <div style="color: #ea580c; font-size: 14px; font-weight: 800; margin-bottom: 8px;">Rs. ${m.price}</div>
+              <button class="btn-action ${isAvailable ? 'btn-dark' : ''}" 
+                style="width: 100%; justify-content: center; ${!isAvailable ? 'background:#cbd5e1; cursor:not-allowed;' : ''}" 
+                ${!isAvailable ? 'disabled' : ''} 
+                onclick="addToCart('${m.name.replace(/'/g, "\\'")}', ${m.price})">
+                ${isAvailable ? '<i class="fa-solid fa-plus"></i> Add to Cart' : 'Out of Stock'}
+              </button>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function addToCart(name, price) {
+      const ex = portalCart.find(x => x.name === name);
+      if(ex) ex.qty += 1;
+      else portalCart.push({ name, price, qty: 1 });
+      
+      updateCartUI();
+      showPortalToast(`${name} added to cart!`);
+    }
+
+    function changeCartQty(name, delta) {
+      const item = portalCart.find(x => x.name === name);
+      if (item) {
+        item.qty += delta;
+        if (item.qty <= 0) {
+          portalCart = portalCart.filter(x => x.name !== name);
+        }
+      }
+      updateCartUI();
+      openPortalCartModal();
+    }
+
+    function updateCartUI() {
+      const totalQty = portalCart.reduce((a,b)=>a+b.qty, 0);
+      const totalPrice = portalCart.reduce((a,b)=>a+(b.price*b.qty), 0);
+      
+      document.getElementById('portalCartCount').innerText = totalQty;
+      document.getElementById('stickyCartTotal').innerText = "Rs. " + totalPrice;
+      
+      const bar = document.getElementById('stickyCartBar');
+      if (totalQty > 0) {
+        bar.classList.add('active');
+      } else {
+        bar.classList.remove('active');
+      }
+    }
+
+    function openPortalCartModal() {
+      const list = document.getElementById('portalCartItemsList');
+      if (portalCart.length === 0) {
+        list.innerHTML = `<div style="text-align: center; color: #64748b; padding: 25px; font-size: 13px;">Your cart is empty!</div>`;
+      } else {
+        list.innerHTML = portalCart.map(i => `
+          <div style="display: flex; justify-content: space-between; align-items: center; padding: 10px 12px; background: #f8fafc; border-radius: 10px; border: 1px solid #f1f5f9;">
+            <div>
+              <strong style="color: #0f172a; font-size: 12.5px; display: block; margin-bottom: 2px;">${i.name}</strong>
+              <span style="color: #ea580c; font-weight: 700; font-size: 12px;">Rs. ${i.price * i.qty}</span>
+            </div>
+            <div style="display: flex; align-items: center; gap: 8px;">
+              <button onclick="changeCartQty('${i.name.replace(/'/g, "\\'")}', -1)" style="width: 26px; height: 26px; background: #e2e8f0; border: none; border-radius: 6px; cursor: pointer; font-weight: bold;">-</button>
+              <span style="font-weight: 700; font-size: 13px; width: 15px; text-align: center;">${i.qty}</span>
+              <button onclick="changeCartQty('${i.name.replace(/'/g, "\\'")}', 1)" style="width: 26px; height: 26px; background: #ff6a00; color: white; border: none; border-radius: 6px; cursor: pointer; font-weight: bold;">+</button>
+            </div>
+          </div>
+        `).join('');
+      }
+      document.getElementById('portalCartGrandTotal').innerText = "Rs. " + portalCart.reduce((a,b)=>a+(b.price*b.qty),0);
+      document.getElementById('portalCartModal').classList.add('active');
+    }
+    
+    function closePortalCartModal() { document.getElementById('portalCartModal').classList.remove('active'); }
+
+    function portalPlaceOrder() {
+      if(portalCart.length === 0) {
+        alert("Cart is empty!");
+        return;
+      }
+      if(!activeCustomer) { 
+        alert("Please login first!");
+        return; 
+      }
+      const total = portalCart.reduce((a,b)=>a+(b.price*b.qty),0);
+      ordersRef.push({
+        orderId: `#ONLINE-${Math.floor(100+Math.random()*900)}`,
+        customerName: activeCustomer.name,
+        customerMobile: activeCustomer.mobile,
+        customerAddress: activeCustomer.address,
+        items: portalCart,
+        totalAmount: total,
+        status: "New Order",
+        timestamp: Date.now()
+      });
+      portalCart = [];
+      updateCartUI();
+      closePortalCartModal();
+      showPortalToast("Order placed successfully to ERP Kitchen!");
+    }
+
+    function showPortalToast(text) {
+      let existingToast = document.getElementById('portalToastAlert');
+      if (existingToast) existingToast.remove();
+
+      const toast = document.createElement('div');
+      toast.id = 'portalToastAlert';
+      toast.innerText = text;
+      toast.style.cssText = "position: fixed; bottom: 90px; left: 50%; transform: translateX(-50%); background: #0f172a; color: white; padding: 10px 22px; border-radius: 30px; font-size: 12.5px; font-weight: 600; z-index: 9999999; box-shadow: 0 10px 25px rgba(0,0,0,0.3); border: 1px solid rgba(255,255,255,0.1);";
+      document.body.appendChild(toast);
+      setTimeout(() => { toast.remove(); }, 2500);
+    }
+
+    // Chat listeners & auth logic
+    const portalAudioAlert = new Audio("https://assets.mixkit.co/active_storage/sfx/2869/2869-preview.mp3");
+    let portalUnreadCount = 0;
+    const portalPageLoadTime = Date.now() - 3000;
+
+    chatRef.on("child_added", function(snapshot) {
+      const msg = snapshot.val();
+      if (!msg) return;
+      const box = document.getElementById('portalChatMessages');
+      if (box) {
+        box.innerHTML += `<div class="chat-bubble ${msg.sender}">${msg.text}</div>`;
+        box.scrollTop = box.scrollHeight;
+        if (msg.sender === "erp" && (!msg.timestamp || msg.timestamp > portalPageLoadTime)) {
+          try { portalAudioAlert.currentTime = 0; portalAudioAlert.play().catch(() => {}); } catch(e) {}
+          const chatWin = document.getElementById('portalChatWindow');
+          if (!chatWin || !chatWin.classList.contains('active')) {
+            portalUnreadCount++;
+            const badge = document.getElementById('portalChatUnreadBadge');
+            if (badge) { badge.innerText = portalUnreadCount; badge.style.display = 'inline-block'; }
+          }
+        }
+      }
+    });
+
+    function togglePortalChat() {
+      const win = document.getElementById('portalChatWindow');
+      win.classList.toggle('active');
+      if (win.classList.contains('active')) {
+        portalUnreadCount = 0;
+        const badge = document.getElementById('portalChatUnreadBadge');
+        if (badge) badge.style.display = 'none';
+        document.getElementById('portalChatInput').focus();
+      }
+    }
+
+    function sendCustomerMessage(e) {
+      e.preventDefault();
+      const txt = document.getElementById('portalChatInput').value;
+      if (!txt.trim()) return;
+      chatRef.push({ sender: "customer", senderName: activeCustomer ? activeCustomer.name : "Guest", text: txt, timestamp: Date.now() });
+      document.getElementById('portalChatInput').value = '';
+    }
+
+    function switchPortalAuthView(view) {
+      document.getElementById('pLoginForm').style.display = 'none';
+      document.getElementById('pRegForm').style.display = 'none';
+      document.getElementById('pForgotForm').style.display = 'none';
+      const title = document.getElementById('pAuthTitle');
+      const subtitle = document.getElementById('pAuthSubtitle');
+
+      if (view === 'login') {
+        title.innerText = "Welcome to Korvexa"; subtitle.innerText = "Login or register to explore menu & place orders";
+        document.getElementById('pLoginForm').style.display = 'block';
+      } else if (view === 'register') {
+        title.innerText = "Create Account"; subtitle.innerText = "Register to start ordering food online";
+        document.getElementById('pRegForm').style.display = 'block';
+      } else if (view === 'forgot') {
+        title.innerText = "Recover Password"; subtitle.innerText = "Enter mobile/email to retrieve password";
+        document.getElementById('pForgotForm').style.display = 'block';
+      }
+    }
+
+    function getPortalRegisteredUsers() {
+      const data = localStorage.getItem("korvexa_portal_users");
+      return data ? JSON.parse(data) : [];
+    }
+
+    function handlePortalRegSubmit(e) {
+      e.preventDefault();
+      const name = document.getElementById('pRegName').value.trim();
+      const mobile = document.getElementById('pRegMobile').value.trim();
+      const address = document.getElementById('pRegAddress').value.trim();
+      const pass = document.getElementById('pRegPass').value;
+
+      if (pass.length < 5) { alert("Password must be at least 5 characters long!"); return; }
+      let users = getPortalRegisteredUsers();
+      if (users.some(u => u.mobile === mobile)) { alert("This mobile number is already registered!"); switchPortalAuthView('login'); return; }
+
+      const newUser = { name, mobile, address, pass };
+      users.push(newUser);
+      localStorage.setItem("korvexa_portal_users", JSON.stringify(users));
+      setPortalActiveSession(newUser);
+    }
+
+    function handlePortalLoginSubmit(e) {
+      e.preventDefault();
+      const id = document.getElementById('pLoginId').value.trim();
+      const pass = document.getElementById('pLoginPass').value;
+      let users = getPortalRegisteredUsers();
+      const found = users.find(u => (u.mobile === id || u.email === id) && u.pass === pass);
+      if (found) { setPortalActiveSession(found); } else { alert("Invalid mobile number or password!"); }
+    }
+
+    function handlePortalForgotSubmit(e) {
+      e.preventDefault();
+      const val = document.getElementById('pForgotInput').value.trim();
+      let users = getPortalRegisteredUsers();
+      const found = users.find(u => u.mobile === val || u.email === val);
+      if (found) { alert(`Account Recovery:\nYour password is: "${found.pass}"`); switchPortalAuthView('login'); } else { alert("No account found with this details!"); }
+    }
+
+    function setPortalActiveSession(user) {
+      activeCustomer = { name: user.name, mobile: user.mobile, address: user.address };
+      localStorage.setItem("portal_active_session", JSON.stringify(activeCustomer));
+      document.getElementById('portalAuthOverlay').classList.add('hidden');
+      document.getElementById('portalUserBadge').style.display = 'block';
+      document.getElementById('portalUserBadge').innerText = `👤 ${user.name}`;
+    }
+
+    function checkPortalSessionOnLoad() {
+      const savedSession = localStorage.getItem("portal_active_session");
+      const overlay = document.getElementById('portalAuthOverlay');
+      if (savedSession) {
+        try {
+          const user = JSON.parse(savedSession);
+          if (user && user.mobile) {
+            activeCustomer = user;
+            if (overlay) overlay.classList.add('hidden');
+            document.getElementById('portalUserBadge').style.display = 'block';
+            document.getElementById('portalUserBadge').innerText = `👤 ${user.name}`;
+            return;
+          }
+        } catch(e) {}
+      }
+      if (overlay) overlay.classList.remove('hidden');
+    }
+
+    function portalLogout() {
+      if (confirm("Are you sure you want to logout?")) {
+        localStorage.removeItem("portal_active_session");
+        location.reload();
+      }
+    }
+
+    window.addEventListener("DOMContentLoaded", () => { checkPortalSessionOnLoad(); });
+  </script>
+</body>
+</html>
