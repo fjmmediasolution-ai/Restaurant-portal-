@@ -1,6 +1,9 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
+  <!-- Leaflet Maps (Free Live OpenStreetMap) -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Korvexa - Online Food & Deals Portal</title>
@@ -383,13 +386,15 @@
   <audio id="alertBeep" src="https://assets.mixkit.co/active_storage/sfx/2869/2869-preview.mp3" preload="auto"></audio>
 
   <script>
-    const firebaseConfig = {
+    
+const firebaseConfig = {
       apiKey: "AIzaSyD0xF1HdkQqCyCVmB-E2Rzur3oztIMbsHA",
       authDomain: "restaurant-erp-e2e69.firebaseapp.com",
       databaseURL: "https://restaurant-erp-e2e69-default-rtdb.firebaseio.com",
       projectId: "restaurant-erp-e2e69"
     };
     firebase.initializeApp(firebaseConfig);
+
     const db = firebase.database();
     const chatRef = db.ref("chats");
     const ordersRef = db.ref("orders");
@@ -577,29 +582,36 @@
     function closePortalCartModal() { document.getElementById('portalCartModal').classList.remove('active'); }
 
     function portalPlaceOrder() {
-      if(portalCart.length === 0) {
-        alert("Cart is empty!");
-        return;
-      }
-      if(!activeCustomer) { 
-        alert("Please login first!");
-        return; 
-      }
-      const total = portalCart.reduce((a,b)=>a+(b.price*b.qty),0);
-      ordersRef.push({
-        orderId: `#ONLINE-${Math.floor(100+Math.random()*900)}`,
+      if(portalCart.length === 0) { alert("Cart is empty!"); return; }
+      if(!activeCustomer) { alert("Please login first!"); return; }
+
+      const total = portalCart.reduce((a,b)=>a+(b.price*b.qty), 0);
+      const generatedOrderId = `#ONLINE-${Math.floor(1000 + Math.random() * 9000)}`;
+
+      const orderPayload = {
+        orderId: generatedOrderId,
         customerName: activeCustomer.name,
-        customerMobile: activeCustomer.mobile,
-        customerAddress: activeCustomer.address,
+        phone: activeCustomer.mobile || "N/A",
+        address: activeCustomer.address || "N/A",
         items: portalCart,
         totalAmount: total,
-        status: "New Order",
-        timestamp: Date.now()
+        paymentMethod: "Cash on Delivery",
+        status: "Pending",
+        timestamp: Date.now(),
+        isViewedInErp: false
+      };
+
+      const newOrderRef = ordersRef.push(orderPayload);
+      newOrderRef.then(() => {
+        const orderKey = newOrderRef.key;
+        listenCustomerOrderStatus(orderKey); // Ye ab error nahi dega
+        portalCart = [];
+        updateCartUI();
+        closePortalCartModal();
+        showPortalToast(`Order ${generatedOrderId} placed successfully!`);
+      }).catch((err) => {
+        alert("Order bhejne mein masla hua: " + err.message);
       });
-      portalCart = [];
-      updateCartUI();
-      closePortalCartModal();
-      showPortalToast("Order placed successfully to ERP Kitchen!");
     }
 
     function showPortalToast(text) {
@@ -625,7 +637,12 @@
       const box = document.getElementById('portalChatMessages');
       if (box) {
         box.innerHTML += `<div class="chat-bubble ${msg.sender}">${msg.text}</div>`;
-        box.scrollTop = box.scrollHeight;
+        
+        // FIX: Naya message aane par smooth scroll neechay ho jaye
+        setTimeout(() => {
+          box.scrollTop = box.scrollHeight;
+        }, 50);
+
         if (msg.sender === "erp" && (!msg.timestamp || msg.timestamp > portalPageLoadTime)) {
           try { portalAudioAlert.currentTime = 0; portalAudioAlert.play().catch(() => {}); } catch(e) {}
           const chatWin = document.getElementById('portalChatWindow');
@@ -646,6 +663,12 @@
         const badge = document.getElementById('portalChatUnreadBadge');
         if (badge) badge.style.display = 'none';
         document.getElementById('portalChatInput').focus();
+        
+        // FIX: Chat khulte hi automatic scroll neechay ho jaye
+        setTimeout(() => {
+          const box = document.getElementById('portalChatMessages');
+          if (box) box.scrollTop = box.scrollHeight;
+        }, 50);
       }
     }
 
@@ -701,10 +724,21 @@
     function handlePortalLoginSubmit(e) {
       e.preventDefault();
       const id = document.getElementById('pLoginId').value.trim();
-      const pass = document.getElementById('pLoginPass').value;
+      const pass = document.getElementById('pLoginPass').value.trim();
       let users = getPortalRegisteredUsers();
-      const found = users.find(u => (u.mobile === id || u.email === id) && u.pass === pass);
-      if (found) { setPortalActiveSession(found); } else { alert("Invalid mobile number or password!"); }
+
+      // Demo login shortcut (Testing ke liye)
+      if ((id === "demo" || id === "03001234567") && pass === "12345") {
+        setPortalActiveSession({ name: "Demo User", mobile: "03001234567", address: "Main Street, Lahore" });
+        return;
+      }
+
+      const found = users.find(u => (u.mobile === id || (u.email && u.email === id)) && u.pass === pass);
+      if (found) { 
+        setPortalActiveSession(found); 
+      } else { 
+        alert("Mobile number ya password ghalat hai! Agar pehle se account nahi hai to 'Register Now' par click karein."); 
+      }
     }
 
     function handlePortalForgotSubmit(e) {
@@ -723,23 +757,25 @@
       document.getElementById('portalUserBadge').innerText = `👤 ${user.name}`;
     }
 
-    function checkPortalSessionOnLoad() {
-      const savedSession = localStorage.getItem("portal_active_session");
-      const overlay = document.getElementById('portalAuthOverlay');
-      if (savedSession) {
-        try {
-          const user = JSON.parse(savedSession);
-          if (user && user.mobile) {
-            activeCustomer = user;
-            if (overlay) overlay.classList.add('hidden');
-            document.getElementById('portalUserBadge').style.display = 'block';
-            document.getElementById('portalUserBadge').innerText = `👤 ${user.name}`;
-            return;
-          }
-        } catch(e) {}
-      }
-      if (overlay) overlay.classList.remove('hidden');
+   function checkPortalSessionOnLoad() {
+  const savedSession = localStorage.getItem("portal_active_session");
+  const overlay = document.getElementById('portalAuthOverlay');
+  
+  if (savedSession) {
+    try {
+      const user = JSON.parse(savedSession);
+      activeCustomer = user;
+      overlay.classList.add('hidden');
+      document.getElementById('portalUserBadge').style.display = 'block';
+      document.getElementById('portalUserBadge').innerText = `👤 ${user.name}`;
+    } catch(e) {
+      console.error("Session parse error", e);
+      overlay.classList.remove('hidden');
     }
+  } else {
+    overlay.classList.remove('hidden');
+  }
+}
 
     function portalLogout() {
       if (confirm("Are you sure you want to logout?")) {
@@ -749,6 +785,177 @@
     }
 
     window.addEventListener("DOMContentLoaded", () => { checkPortalSessionOnLoad(); });
+
+    // ==========================================
+    // LIVE RIDER MAP & TRACKING ENGINE (LEAFLET)
+    // ==========================================
+    let trackingMap = null;
+    let bikeMarker = null;
+    let customerMarker = null;
+    let riderTimerInterval = null;
+    let currentTrackingOrderKey = null;
+
+    // Default Coordinates (Restaurant location e.g. Lahore / Islamabad)
+    const restaurantCoords = [31.5204, 74.3587]; 
+    // Default Customer Delivery location (Thora door)
+    const customerCoords = [31.5450, 74.3750];
+
+    // Customer ke active order ko monitor karna
+    function listenCustomerOrderStatus(orderKey) {
+      currentTrackingOrderKey = orderKey;
+      ordersRef.child(orderKey).on("value", function(snapshot) {
+        const order = snapshot.val();
+        if (!order) return;
+
+        // Jab ERP se rider dispatch ho
+        if (order.status === "Dispatched") {
+          openLiveTrackingModal(order);
+        } else if (order.status === "Delivered") {
+          if (document.getElementById('riderStatusBadge')) {
+            document.getElementById('riderStatusBadge').innerText = "✅ Delivered at Destination";
+            document.getElementById('riderStatusBadge').style.background = "#15803d";
+            document.getElementById('riderEtaText').innerText = `Total time: ${order.deliveryDuration || 'Quick Delivery'}`;
+          }
+          clearInterval(riderTimerInterval);
+        }
+      });
+    }
+
+    function openLiveTrackingModal(order) {
+      document.getElementById('liveTrackingModal').classList.add('active');
+      document.getElementById('trackOrderIdText').innerText = `Order ID: ${order.orderId}`;
+      document.getElementById('trackAddressText').innerText = order.address || "Your Address";
+
+      // 1. Live Stop-watch / Timer
+      const startTime = order.dispatchedAt || Date.now();
+      clearInterval(riderTimerInterval);
+      riderTimerInterval = setInterval(() => {
+        const diffSeconds = Math.floor((Date.now() - startTime) / 1000);
+        const mins = Math.floor(diffSeconds / 60);
+        const secs = diffSeconds % 60;
+        document.getElementById('riderLiveTimer').innerText = 
+          `${mins < 10 ? '0' : ''}${mins}:${secs < 10 ? '0' : ''}${secs}`;
+      }, 1000);
+
+      // 2. Initialize Leaflet Map
+      setTimeout(() => {
+        initTrackingMapAndAnimation(order);
+      }, 300);
+    }
+
+    function closeTrackingModal() {
+      document.getElementById('liveTrackingModal').classList.remove('active');
+    }
+
+    function initTrackingMapAndAnimation(order) {
+      if (!trackingMap) {
+        trackingMap = L.map('leafletMap').setView(restaurantCoords, 14);
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+          attribution: '© OpenStreetMap contributors'
+        }).addTo(trackingMap);
+      } else {
+        trackingMap.invalidateSize();
+      }
+
+      // Custom Icons
+      const bikeIcon = L.divIcon({
+        className: 'custom-bike-icon',
+        html: '<div style="background:#ff6a00; color:white; width:34px; height:34px; border-radius:50%; display:flex; align-items:center; justify-content:center; font-size:16px; box-shadow:0 4px 10px rgba(0,0,0,0.3); border:2px solid white;"><i class="fa-solid fa-motorcycle"></i></div>',
+        iconSize: [34, 34],
+        iconAnchor: [17, 17]
+      });
+
+      const homeIcon = L.divIcon({
+        className: 'custom-home-icon',
+        html: '<div style="background:#15803d; color:white; width:30px; height:30px; border-radius:50%; display:flex; align-items:center; justify-content:center; font-size:14px; box-shadow:0 4px 10px rgba(0,0,0,0.3); border:2px solid white;"><i class="fa-solid fa-house"></i></div>',
+        iconSize: [30, 30],
+        iconAnchor: [15, 15]
+      });
+
+      if (bikeMarker) trackingMap.removeLayer(bikeMarker);
+      if (customerMarker) trackingMap.removeLayer(customerMarker);
+
+      // Add Destination Marker
+      customerMarker = L.marker(customerCoords, { icon: homeIcon }).addTo(trackingMap)
+        .bindPopup(`<b>Destination</b><br>${order.address || 'Customer'}`).openPopup();
+
+      // Add Moving Bike Marker starting from restaurant
+      bikeMarker = L.marker(restaurantCoords, { icon: bikeIcon }).addTo(trackingMap);
+
+      // Draw Path Line
+      const pathLine = L.polyline([restaurantCoords, customerCoords], { color: '#ff6a00', weight: 4, dashArray: '6, 8' }).addTo(trackingMap);
+      trackingMap.fitBounds(pathLine.getBounds(), { padding: [40, 40] });
+
+      // Animate Bike along the path (Simulated Smooth Ride)
+      let progress = 0;
+      const totalSteps = 100;
+      const animationSpeed = 800; // Har step 800ms baad aage barhega
+
+      const moveInterval = setInterval(() => {
+        progress += 1;
+        const lat = restaurantCoords[0] + (customerCoords[0] - restaurantCoords[0]) * (progress / totalSteps);
+        const lng = restaurantCoords[1] + (customerCoords[1] - restaurantCoords[1]) * (progress / totalSteps);
+        
+        bikeMarker.setLatLng([lat, lng]);
+
+        // Jab Rider pohanch jaye (Destination Reached)
+        if (progress >= totalSteps) {
+          clearInterval(moveInterval);
+          clearInterval(riderTimerInterval);
+
+          const finalTimerText = document.getElementById('riderLiveTimer').innerText;
+
+          // Firebase par update karein ke rider pohanch gaya
+          if (currentTrackingOrderKey) {
+            ordersRef.child(currentTrackingOrderKey).update({
+              status: "Delivered",
+              deliveredAt: Date.now(),
+              deliveryDuration: finalTimerText,
+              riderNotifiedToErp: true
+            });
+          }
+
+          document.getElementById('riderStatusBadge').innerText = "✅ Delivered Successfully!";
+          document.getElementById('riderStatusBadge').style.background = "#15803d";
+          showPortalToast(`Rider has arrived at your address in ${finalTimerText}!`);
+        }
+      }, animationSpeed);
+    }
   </script>
+
+<!-- ================= LIVE RIDER DELIVERY TRACKING MODAL (HTML) ================= -->
+  <div id="liveTrackingModal" class="modal-overlay">
+    <div class="modal-box" style="max-width: 600px; padding: 20px;">
+      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; border-bottom: 1px solid #e2e8f0; padding-bottom: 8px;">
+        <div>
+          <h3 style="font-size: 16px; font-weight: 800; color: #0f172a;"><i class="fa-solid fa-motorcycle" style="color: #ff6a00;"></i> Live Rider Tracking</h3>
+          <span style="font-size: 11px; color: #64748b;" id="trackOrderIdText">Tracking Order</span>
+        </div>
+        <i class="fa-solid fa-xmark" style="cursor: pointer; font-size: 18px; color: #64748b;" onclick="closeTrackingModal()"></i>
+      </div>
+
+      <div style="background: #fff7ed; border: 1px solid #ffedd5; border-radius: 10px; padding: 10px 14px; margin-bottom: 12px; display: flex; justify-content: space-between; align-items: center;">
+        <div>
+          <div style="font-size: 10px; color: #ea580c; font-weight: 700; text-transform: uppercase;">Delivery Time Elapsed</div>
+          <div style="font-size: 20px; font-weight: 800; color: #c2410c;" id="riderLiveTimer">00:00</div>
+        </div>
+        <div style="text-align: right;">
+          <span class="badge-status" id="riderStatusBadge" style="background: #0284c7; color: white; padding: 4px 10px; font-size: 11px; border-radius: 20px; font-weight: bold;">
+            🏍️ Rider On The Way
+          </span>
+          <div style="font-size: 10px; color: #64748b; margin-top: 2px;" id="riderEtaText">Arriving soon...</div>
+        </div>
+      </div>
+
+      <div id="leafletMap" style="height: 300px; width: 100%; border-radius: 12px; border: 1px solid #cbd5e1; z-index: 1;"></div>
+
+      <div style="margin-top: 12px; display: flex; justify-content: space-between; align-items: center;">
+        <div style="font-size: 11.5px; color: #475569;">
+          <i class="fa-solid fa-location-dot" style="color: #ef4444;"></i> Destination: <strong id="trackAddressText">Customer Address</strong>
+        </div>
+        <button class="btn-action btn-dark" style="padding: 6px 14px; font-size: 11px;" onclick="closeTrackingModal()">Hide Map</button>
+      </div>
+    </div>
+  </div>
 </body>
 </html>
